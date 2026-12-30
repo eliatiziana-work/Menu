@@ -1,10 +1,13 @@
 /**
- * Livello dati per Menù PDF Diretto via QR Code
+ * Livello dati Multi-Sede per Menù PDF Diretto via QR Code
  *
- * Supporta 3 modalità:
- * 1. GITHUB PAGES (Consigliata — 100% gratis per sempre, senza dominio e senza pause)
- * 2. SUPABASE CLOUD (Alternativa gratuita)
- * 3. LOCALE (IndexedDB nel browser, parte subito con il PDF reale importato)
+ * Supporta più sedi indipendenti (es. Milano, Roma, Firenze + aggiunta dinamica)
+ * sullo STESSO sito, ciascuna con il proprio PDF e il proprio QR code permanente (?sede=...).
+ *
+ * Modalità supportate automaticamente:
+ * 1. GITHUB PAGES (100% gratis per sempre, senza dominio e senza pause)
+ * 2. SERVER LOCALE WI-FI (condivisione in tempo reale con cellulari)
+ * 3. LOCALE BROWSER (IndexedDB fallback)
  */
 (function (global) {
   'use strict';
@@ -15,17 +18,11 @@
   const GITHUB_REPO = (CONFIG.GITHUB_REPO || '').trim();
   const GITHUB_BRANCH = (CONFIG.GITHUB_BRANCH || 'main').trim();
   const GITHUB_MODE = Boolean(GITHUB_OWNER && GITHUB_REPO);
+  const ACTIVE_MODE = GITHUB_MODE ? 'github' : 'local';
 
-  const SUPABASE_URL = (CONFIG.SUPABASE_URL || '').trim().replace(/\/+$/, '');
-  const SUPABASE_ANON_KEY = (CONFIG.SUPABASE_ANON_KEY || '').trim();
-  const STORAGE_BUCKET = (CONFIG.STORAGE_BUCKET || 'menus').trim();
-  const SUPABASE_MODE = !GITHUB_MODE && Boolean(SUPABASE_URL && SUPABASE_ANON_KEY);
-
-  const ACTIVE_MODE = GITHUB_MODE ? 'github' : SUPABASE_MODE ? 'supabase' : 'local';
-
-  const SESSION_STORAGE_KEY = 'menu_pdf_session_v3';
-  const SYNC_STORAGE_KEY = 'menu_pdf_sync_v3';
-  const IDB_NAME = 'MenuPdfDirettoDB_v3';
+  const SESSION_STORAGE_KEY = 'menu_pdf_session_v4';
+  const SYNC_STORAGE_KEY = 'menu_pdf_sync_v4';
+  const IDB_NAME = 'MenuPdfMultiSedeDB_v4';
   const IDB_VERSION = 1;
   const DEFAULT_PDF_ASSET = 'data/pdfs/menu-food-drink-wincity.pdf';
   const DEFAULT_PDF_FILENAME = 'menu-food-drink-wincity.pdf';
@@ -35,7 +32,7 @@
 
   let syncChannel = null;
   try {
-    syncChannel = new BroadcastChannel('menu-pdf-diretto-sync');
+    syncChannel = new BroadcastChannel('menu-pdf-multisede-sync');
   } catch (_) {
     syncChannel = null;
   }
@@ -65,6 +62,52 @@
       window.removeEventListener('storage', handleStorage);
       if (syncChannel) syncChannel.removeEventListener('message', handleMessage);
     };
+  }
+
+  function slugifyLocationId(name) {
+    const base = String(name || '')
+      .toLowerCase()
+      .normalize('NFD')
+      .replace(/[\u0300-\u036f]/g, '')
+      .replace(/[^a-z0-9]+/g, '-')
+      .replace(/^-+|-+$/g, '')
+      .slice(0, 32);
+    return base || 'sede';
+  }
+
+  function createDefaultManifest(legacyPdf = null, publicUrl = '') {
+    return {
+      publicUrl: publicUrl || (CONFIG.PUBLIC_MENU_URL || '').trim(),
+      defaultLocationId: 'milano',
+      locations: [
+        { id: 'milano', name: 'Milano (Diaz)', activePdf: legacyPdf || null },
+        { id: 'roma', name: 'Roma', activePdf: null },
+        { id: 'firenze', name: 'Firenze', activePdf: null }
+      ]
+    };
+  }
+
+  function normalizeManifest(raw) {
+    if (!raw || typeof raw !== 'object') return createDefaultManifest();
+    if (Array.isArray(raw.locations) && raw.locations.length > 0) {
+      const locs = raw.locations
+        .filter((l) => l && l.id)
+        .map((l) => ({
+          id: String(l.id).trim().toLowerCase(),
+          name: String(l.name || l.id).trim(),
+          activePdf: l.activePdf || null
+        }));
+      const defId =
+        raw.defaultLocationId && locs.some((l) => l.id === raw.defaultLocationId)
+          ? raw.defaultLocationId
+          : locs[0].id;
+      return {
+        publicUrl: String(raw.publicUrl || '').trim(),
+        defaultLocationId: defId,
+        locations: locs
+      };
+    }
+    return createDefaultManifest(raw.activePdf || null, raw.publicUrl || '');
   }
 
   function generateUuid() {
@@ -132,7 +175,7 @@
   }
 
   // ===========================================================================
-  // MOTORE 1: GITHUB PAGES (GRATIS PER SEMPRE, SENZA DOMINIO E SENZA PAUSE)
+  // MOTORE 1: GITHUB PAGES (100% GRATIS PER SEMPRE)
   // ===========================================================================
   const GITHUB_DATA_FILE = 'data/menu.json';
 
@@ -165,7 +208,7 @@
       try {
         const err = await res.json();
         if (res.status === 401) msg = 'Chiave di accesso Direttore non valida o scaduta.';
-        else if (res.status === 403) msg = 'Permessi insufficienti sul repository GitHub (verifica Contents: Read & Write).';
+        else if (res.status === 403) msg = 'Permessi insufficienti sul repository GitHub (verifica Contenuti: Lettura e scrittura).';
         else if (res.status === 404) msg = 'Repository o file non trovato su GitHub.';
         else if (err && err.message) msg = err.message;
       } catch (_) {}
@@ -217,9 +260,9 @@
         const res = await githubApi(
           `/repos/${encodeURIComponent(GITHUB_OWNER)}/${encodeURIComponent(GITHUB_REPO)}/contents/${GITHUB_DATA_FILE}?ref=${encodeURIComponent(GITHUB_BRANCH)}`
         );
-        return { data: JSON.parse(base64ToUtf8(res.content)), sha: res.sha };
+        return { data: normalizeManifest(JSON.parse(base64ToUtf8(res.content))), sha: res.sha };
       } catch (err) {
-        if (err && err.status === 404) return { data: { publicUrl: '', activePdf: null }, sha: null };
+        if (err && err.status === 404) return { data: createDefaultManifest(), sha: null };
         throw err;
       }
     }
@@ -231,15 +274,49 @@
     for (const url of candidates) {
       try {
         const res = await fetch(url, { cache: 'no-store' });
-        if (res.ok) return { data: await res.json(), sha: null };
+        if (res.ok) return { data: normalizeManifest(await res.json()), sha: null };
       } catch (_) {}
     }
-    return { data: { publicUrl: '', activePdf: null }, sha: null };
+    return { data: createDefaultManifest(), sha: null };
+  }
+
+  async function githubSaveManifest(manifest, commitMessage, knownSha) {
+    const normalized = normalizeManifest(manifest);
+    await githubPutFile(
+      GITHUB_DATA_FILE,
+      utf8ToBase64(JSON.stringify(normalized, null, 2)),
+      commitMessage,
+      knownSha
+    );
+    notifyDataChanged();
+    return normalized;
   }
 
   // ===========================================================================
-  // MOTORE 2: LOCALE (IndexedDB)
+  // MOTORE 2: SERVER WI-FI LOCALE + INDEXEDDB FALLBACK
   // ===========================================================================
+  let detectedLocalBase = '';
+
+  async function fetchLocalWifiServerInfo() {
+    if (ACTIVE_MODE !== 'local') return null;
+    const bases =
+      window.location.protocol === 'file:'
+        ? ['http://localhost:8765', 'http://127.0.0.1:8765']
+        : [''];
+    for (const base of bases) {
+      try {
+        const resp = await fetch(`${base}/api/info?t=${Date.now()}`, { cache: 'no-store' });
+        if (!resp.ok) continue;
+        const data = await resp.json();
+        if (data && data.localServer) {
+          detectedLocalBase = base;
+          return data;
+        }
+      } catch (_) {}
+    }
+    return null;
+  }
+
   let dbPromise = null;
 
   function openLocalDb() {
@@ -307,106 +384,35 @@
           value: { username: LOCAL_DEFAULT_USER, salt, passwordHash }
         });
         await idbPut('meta', { key: 'auth_sergio_v4', value: true });
-        writeStoredSession(null);
       }
 
-      const seeded = await idbGet('meta', 'seeded_v3');
-      if (seeded) return;
-
-      await idbPut('meta', {
-        key: 'public_url',
-        value: (CONFIG.PUBLIC_MENU_URL || '').trim()
-      });
-
-      // Carica subito il vero PDF importato (menu-food-drink-wincity.pdf)
-      try {
-        const resp = await fetch(DEFAULT_PDF_ASSET, { cache: 'no-store' });
-        if (resp.ok) {
-          const blob = await resp.blob();
-          const now = new Date().toISOString();
-          const localPath = 'local/active-menu.pdf';
-          await idbPut('files', {
-            path: localPath,
-            blob,
-            mimeType: 'application/pdf',
-            updatedAt: now
-          });
-          await idbPut('meta', {
-            key: 'active_pdf',
-            value: {
+      const manifestRec = await idbGet('meta', 'manifest_v4');
+      if (!manifestRec) {
+        let initialPdf = null;
+        try {
+          const resp = await fetch(DEFAULT_PDF_ASSET, { cache: 'no-store' });
+          if (resp.ok) {
+            const blob = await resp.blob();
+            const now = new Date().toISOString();
+            const localPath = 'local/milano-initial.pdf';
+            await idbPut('files', { path: localPath, blob, mimeType: 'application/pdf', updatedAt: now });
+            initialPdf = {
               filename: DEFAULT_PDF_FILENAME,
               path: localPath,
               size: blob.size,
               pages: 6,
               updatedAt: now
-            }
-          });
-        }
-      } catch (_) {}
-
-      await idbPut('meta', { key: 'seeded_v3', value: true });
+            };
+          }
+        } catch (_) {}
+        await idbPut('meta', { key: 'manifest_v4', value: createDefaultManifest(initialPdf) });
+      }
     })();
     return localSeedPromise;
   }
 
   // ===========================================================================
-  // MOTORE 3: SUPABASE CLOUD (Opzionale)
-  // ===========================================================================
-  async function getValidSupabaseToken() {
-    const s = readStoredSession();
-    if (!s || s.mode !== 'supabase' || !s.access_token) return null;
-    return s.access_token;
-  }
-
-  async function supabaseRequest(path, { method = 'GET', body, auth = false, headers = {} } = {}) {
-    const reqHeaders = { apikey: SUPABASE_ANON_KEY, ...headers };
-    if (auth) {
-      const token = await getValidSupabaseToken();
-      if (!token) throw new Error('Sessione scaduta. Effettua nuovamente l’accesso.');
-      reqHeaders.Authorization = `Bearer ${token}`;
-    } else {
-      reqHeaders.Authorization = `Bearer ${SUPABASE_ANON_KEY}`;
-    }
-    if (body && !(body instanceof Blob) && typeof body !== 'string') {
-      reqHeaders['Content-Type'] = 'application/json';
-      body = JSON.stringify(body);
-    }
-    const res = await fetch(`${SUPABASE_URL}${path}`, { method, headers: reqHeaders, body });
-    if (!res.ok) throw new Error(`Errore Supabase (${res.status})`);
-    const ct = res.headers.get('content-type') || '';
-    if (res.status === 204 || !ct.includes('application/json')) return null;
-    return res.json();
-  }
-
-  // ===========================================================================
-  // RILEVAMENTO SERVER WI-FI LOCALE (condivisione PDF in tempo reale con cellulari)
-  // Supporta sia http://localhost:8765 / http://192.168.x.x:8765 sia file://
-  // ===========================================================================
-  let detectedLocalBase = '';
-
-  async function fetchLocalWifiServerInfo() {
-    if (ACTIVE_MODE !== 'local') return null;
-    const bases =
-      window.location.protocol === 'file:'
-        ? ['http://localhost:8765', 'http://127.0.0.1:8765']
-        : [''];
-
-    for (const base of bases) {
-      try {
-        const resp = await fetch(`${base}/api/info?t=${Date.now()}`, { cache: 'no-store' });
-        if (!resp.ok) continue;
-        const data = await resp.json();
-        if (data && data.localServer) {
-          detectedLocalBase = base;
-          return data;
-        }
-      } catch (_) {}
-    }
-    return null;
-  }
-
-  // ===========================================================================
-  // API PUBBLICA SEMPLIFICATA
+  // API PUBBLICA MULTI-SEDE
   // ===========================================================================
   const DataService = {
     getMode: () => ACTIVE_MODE,
@@ -416,19 +422,22 @@
       mode: ACTIVE_MODE,
       isCloud: ACTIVE_MODE !== 'local',
       isGithub: GITHUB_MODE,
-      isSupabase: SUPABASE_MODE,
-      label:
-        ACTIVE_MODE === 'github'
-          ? 'GitHub Pages (Gratis Per Sempre)'
-          : ACTIVE_MODE === 'supabase'
-          ? 'Cloud Online (Supabase)'
-          : 'Anteprima Locale (PC)',
+      isSupabase: false,
+      label: GITHUB_MODE ? 'GitHub Pages (Gratis Per Sempre)' : 'Locale Wi-Fi (PC)',
       githubRepoSlug: GITHUB_MODE ? `${GITHUB_OWNER}/${GITHUB_REPO}` : '',
       defaultLocalUser: LOCAL_DEFAULT_USER
     }),
 
     onDataChanged,
+    slugifyLocationId,
 
+    buildLocationUrl(baseUrl, locationId, defaultLocationId) {
+      const cleanBase = String(baseUrl || '').trim().replace(/\/+$/, '') + '/';
+      if (!locationId) return cleanBase;
+      return `${cleanBase}?sede=${encodeURIComponent(locationId)}`;
+    },
+
+    // --- AUTH ---
     async getSession() {
       const stored = readStoredSession();
       if (GITHUB_MODE) {
@@ -436,15 +445,10 @@
           ? { authenticated: true, username: stored.username || GITHUB_OWNER, mode: 'github' }
           : { authenticated: false, mode: 'github' };
       }
-      if (SUPABASE_MODE) {
-        return stored && stored.mode === 'supabase' && stored.access_token
-          ? { authenticated: true, username: stored.username || stored.email, mode: 'supabase' }
-          : { authenticated: false, mode: 'supabase' };
-      }
       await ensureLocalSeeded();
       const refreshed = readStoredSession();
       return refreshed && refreshed.mode === 'local' && refreshed.authenticated
-        ? { authenticated: true, username: refreshed.username || refreshed.email, mode: 'local' }
+        ? { authenticated: true, username: refreshed.username || LOCAL_DEFAULT_USER, mode: 'local' }
         : { authenticated: false, mode: 'local' };
     },
 
@@ -459,7 +463,7 @@
         if (!repoInfo || !repoInfo.permissions || !repoInfo.permissions.push) {
           throw new Error('Questa chiave non ha i permessi di scrittura sul repository.');
         }
-        const identity = String(usernameInput || '').trim() || `Direttore (${GITHUB_OWNER})`;
+        const identity = String(usernameInput || '').trim() || `Direzione (${GITHUB_OWNER})`;
         writeStoredSession({ mode: 'github', token, username: identity, loggedInAt: Date.now() });
         return { authenticated: true, username: identity, mode: 'github' };
       }
@@ -468,27 +472,10 @@
       const cleanPass = String(passwordOrToken || '');
       if (!cleanUser || !cleanPass) throw new Error('Inserisci User e Password.');
 
-      if (SUPABASE_MODE) {
-        const res = await fetch(`${SUPABASE_URL}/auth/v1/token?grant_type=password`, {
-          method: 'POST',
-          headers: { apikey: SUPABASE_ANON_KEY, 'Content-Type': 'application/json' },
-          body: JSON.stringify({ email: cleanUser.toLowerCase(), password: cleanPass })
-        });
-        if (!res.ok) throw new Error('Credenziali non valide. Controlla User e Password.');
-        const data = await res.json();
-        writeStoredSession({
-          mode: 'supabase',
-          access_token: data.access_token,
-          refresh_token: data.refresh_token,
-          username: (data.user && data.user.email) || cleanUser
-        });
-        return { authenticated: true, username: cleanUser, mode: 'supabase' };
-      }
-
       await ensureLocalSeeded();
       const authRecord = await idbGet('meta', 'admin_auth');
       const auth = authRecord && authRecord.value;
-      const expectedUser = (auth && (auth.username || auth.email || '')).trim().toLowerCase();
+      const expectedUser = (auth && (auth.username || '')).trim().toLowerCase();
       if (!auth || expectedUser !== cleanUser.toLowerCase()) {
         throw new Error('Credenziali non valide. Controlla User e Password.');
       }
@@ -496,7 +483,7 @@
       if (computed !== auth.passwordHash) {
         throw new Error('Credenziali non valide. Controlla User e Password.');
       }
-      const displayUser = auth.username || auth.email || cleanUser;
+      const displayUser = auth.username || cleanUser;
       writeStoredSession({ mode: 'local', authenticated: true, username: displayUser, loggedInAt: Date.now() });
       return { authenticated: true, username: displayUser, mode: 'local' };
     },
@@ -525,41 +512,61 @@
       return { username: cleanUser };
     },
 
-    async getPublicUrl() {
+    // --- MANIFEST & SEDI ---
+    async getManifest() {
       if (GITHUB_MODE) {
         const { data } = await githubReadManifest(Boolean(getGithubToken()));
-        return (data && data.publicUrl) || `https://${GITHUB_OWNER}.github.io/${GITHUB_REPO}/`;
+        if (!data.publicUrl) {
+          data.publicUrl = (CONFIG.PUBLIC_MENU_URL || '').trim() || `https://${GITHUB_OWNER}.github.io/${GITHUB_REPO}/`;
+        }
+        return data;
       }
-      if (SUPABASE_MODE) {
-        const rows = await supabaseRequest('/rest/v1/restaurant_settings?id=eq.1&select=public_url');
-        return (rows && rows[0] && rows[0].public_url) || '';
+
+      const wifiInfo = await fetchLocalWifiServerInfo();
+      if (wifiInfo && wifiInfo.manifest) {
+        const m = normalizeManifest(wifiInfo.manifest);
+        if (!m.publicUrl && wifiInfo.wifiUrl) m.publicUrl = wifiInfo.wifiUrl;
+        return m;
+      }
+
+      await ensureLocalSeeded();
+      const rec = await idbGet('meta', 'manifest_v4');
+      return normalizeManifest(rec && rec.value);
+    },
+
+    async saveManifestInternal(manifest, commitMessage, knownSha) {
+      const normalized = normalizeManifest(manifest);
+      if (GITHUB_MODE) {
+        return githubSaveManifest(normalized, commitMessage, knownSha);
       }
       const wifiInfo = await fetchLocalWifiServerInfo();
       if (wifiInfo) {
-        const saved = wifiInfo.manifest && wifiInfo.manifest.publicUrl ? wifiInfo.manifest.publicUrl.trim() : '';
-        return saved || wifiInfo.wifiUrl || '';
+        const resp = await fetch(`${detectedLocalBase}/api/manifest`, {
+          method: 'POST',
+          headers: { 'Content-Type': 'application/json' },
+          body: JSON.stringify(normalized)
+        });
+        if (!resp.ok) throw new Error('Impossibile salvare le sedi sul server locale.');
+        notifyDataChanged();
+        return normalized;
       }
       await ensureLocalSeeded();
-      const rec = await idbGet('meta', 'public_url');
-      return (rec && rec.value) || '';
+      await idbPut('meta', { key: 'manifest_v4', value: normalized });
+      notifyDataChanged();
+      return normalized;
+    },
+
+    async getPublicUrl() {
+      const m = await this.getManifest();
+      return m.publicUrl || '';
     },
 
     async savePublicUrl(url) {
       const clean = String(url || '').trim();
       if (GITHUB_MODE) {
         const { data, sha } = await githubReadManifest(true);
-        const next = { ...(data || {}), publicUrl: clean };
-        await githubPutFile(GITHUB_DATA_FILE, utf8ToBase64(JSON.stringify(next, null, 2)), 'Aggiornamento URL pubblico QR', sha);
-        notifyDataChanged();
-        return clean;
-      }
-      if (SUPABASE_MODE) {
-        await supabaseRequest('/rest/v1/restaurant_settings?id=eq.1', {
-          method: 'PATCH',
-          auth: true,
-          body: { public_url: clean, updated_at: new Date().toISOString() }
-        });
-        notifyDataChanged();
+        data.publicUrl = clean;
+        await githubSaveManifest(data, 'Aggiornamento indirizzo pubblico', sha);
         return clean;
       }
       const wifiInfo = await fetchLocalWifiServerInfo();
@@ -569,89 +576,144 @@
           headers: { 'Content-Type': 'application/json' },
           body: JSON.stringify({ publicUrl: clean })
         });
-        if (!resp.ok) throw new Error('Impossibile salvare URL sul server locale.');
+        if (!resp.ok) throw new Error('Errore salvataggio URL.');
         notifyDataChanged();
         return clean;
       }
-      await ensureLocalSeeded();
-      await idbPut('meta', { key: 'public_url', value: clean });
-      notifyDataChanged();
+      const m = await this.getManifest();
+      m.publicUrl = clean;
+      await this.saveManifestInternal(m, 'Aggiornamento URL pubblico');
       return clean;
     },
 
-    /**
-     * Restituisce il PDF attivo pronto per la visualizzazione diretta ({ meta, source })
-     */
-    async getActiveMenuPdf() {
+    async addLocation(name) {
+      const cleanName = String(name || '').trim();
+      if (!cleanName) throw new Error('Inserisci il nome della sede (es. Torino).');
+
+      let manifest, sha;
       if (GITHUB_MODE) {
-        const { data } = await githubReadManifest(Boolean(getGithubToken()));
-        const meta = data && data.activePdf;
-        if (!meta || (!meta.url && !meta.path)) return { meta: null, source: null };
-        const source = meta.url || githubRawUrl(meta.path, encodeURIComponent(meta.updatedAt || ''));
-        return { meta, source };
+        const res = await githubReadManifest(true);
+        manifest = res.data;
+        sha = res.sha;
+      } else {
+        manifest = await this.getManifest();
       }
 
-      if (SUPABASE_MODE) {
-        const rows = await supabaseRequest('/rest/v1/menu_categories?select=*&order=sort_order.asc&limit=1');
-        const row = rows && rows[0];
-        if (!row || !row.pdf_url) return { meta: null, source: null };
-        return {
-          meta: {
-            filename: row.pdf_filename || 'menu.pdf',
-            path: row.pdf_path,
-            url: row.pdf_url,
-            size: row.pdf_size,
-            pages: row.pdf_pages,
-            updatedAt: row.pdf_updated_at
-          },
-          source: row.pdf_url
-        };
+      const baseSlug = slugifyLocationId(cleanName);
+      let id = baseSlug;
+      let n = 2;
+      while (manifest.locations.some((l) => l.id === id)) {
+        id = `${baseSlug}-${n++}`;
       }
 
-      // Se è attivo il server locale Wi-Fi, legge direttamente il PDF condiviso su disco (senza cache)!
+      const created = { id, name: cleanName, activePdf: null };
+      manifest.locations.push(created);
+      await this.saveManifestInternal(manifest, `Nuova sede: ${cleanName}`, sha);
+      return created;
+    },
+
+    async renameLocation(locationId, newName) {
+      const cleanName = String(newName || '').trim();
+      if (!cleanName) throw new Error('Inserisci un nome valido per la sede.');
+
+      let manifest, sha;
+      if (GITHUB_MODE) {
+        const res = await githubReadManifest(true);
+        manifest = res.data;
+        sha = res.sha;
+      } else {
+        manifest = await this.getManifest();
+      }
+
+      const loc = manifest.locations.find((l) => l.id === locationId);
+      if (!loc) throw new Error('Sede non trovata.');
+      loc.name = cleanName;
+      await this.saveManifestInternal(manifest, `Rinomina sede: ${cleanName}`, sha);
+      return loc;
+    },
+
+    async deleteLocation(locationId) {
+      let manifest, sha;
+      if (GITHUB_MODE) {
+        const res = await githubReadManifest(true);
+        manifest = res.data;
+        sha = res.sha;
+      } else {
+        manifest = await this.getManifest();
+      }
+
+      if (manifest.locations.length <= 1) {
+        throw new Error('Deve rimanere attiva almeno una sede.');
+      }
+      const target = manifest.locations.find((l) => l.id === locationId);
+      if (!target) return;
+
+      manifest.locations = manifest.locations.filter((l) => l.id !== locationId);
+      if (manifest.defaultLocationId === locationId) {
+        manifest.defaultLocationId = manifest.locations[0].id;
+      }
+
+      await this.saveManifestInternal(manifest, `Rimozione sede: ${target.name}`, sha);
+
+      if (GITHUB_MODE && target.activePdf && target.activePdf.path) {
+        githubDeleteFile(target.activePdf.path, `Rimozione PDF sede ${target.name}`).catch(() => {});
+      }
+    },
+
+    async setDefaultLocation(locationId) {
+      let manifest, sha;
+      if (GITHUB_MODE) {
+        const res = await githubReadManifest(true);
+        manifest = res.data;
+        sha = res.sha;
+      } else {
+        manifest = await this.getManifest();
+      }
+      if (!manifest.locations.some((l) => l.id === locationId)) throw new Error('Sede non trovata.');
+      manifest.defaultLocationId = locationId;
+      await this.saveManifestInternal(manifest, `Sede predefinita: ${locationId}`, sha);
+    },
+
+    // --- PDF PER SEDE ---
+    async getLocationPdfSource(location) {
+      if (!location || !location.activePdf) return null;
+      const meta = location.activePdf;
+
+      if (GITHUB_MODE) {
+        if (meta.url) return `${meta.url}${meta.url.includes('?') ? '&' : '?'}t=${Date.now()}`;
+        if (meta.path) return githubRawUrl(meta.path, Date.now());
+        return null;
+      }
+
       const wifiInfo = await fetchLocalWifiServerInfo();
-      if (wifiInfo && wifiInfo.manifest && wifiInfo.manifest.activePdf && wifiInfo.manifest.activePdf.path) {
-        const meta = wifiInfo.manifest.activePdf;
+      if (wifiInfo && meta.path) {
         const prefix = detectedLocalBase ? `${detectedLocalBase}/` : '';
-        return { meta, source: `${prefix}${meta.path}?v=${encodeURIComponent(meta.updatedAt || '')}&t=${Date.now()}` };
+        return `${prefix}${meta.path}?v=${encodeURIComponent(meta.updatedAt || '')}&t=${Date.now()}`;
       }
 
       await ensureLocalSeeded();
-      const metaRec = await idbGet('meta', 'active_pdf');
-      const meta = metaRec && metaRec.value;
-      if (meta && meta.path) {
+      if (meta.path) {
         const fileRec = await idbGet('files', meta.path);
-        if (fileRec && fileRec.blob) {
-          return { meta, source: fileRec.blob };
-        }
+        if (fileRec && fileRec.blob) return fileRec.blob;
       }
-
-      return {
-        meta: {
-          filename: DEFAULT_PDF_FILENAME,
-          path: DEFAULT_PDF_ASSET,
-          size: 1376318,
-          pages: 6,
-          updatedAt: new Date().toISOString()
-        },
-        source: `${DEFAULT_PDF_ASSET}?v=${Date.now()}`
-      };
+      return null;
     },
 
-    /**
-     * Sostituisce e pubblica immediatamente il nuovo PDF del menù
-     */
-    async publishActiveMenuPdf({ file, pages = 1 }) {
+    async publishLocationPdf(locationId, { file, pages = 1 }) {
       const now = new Date().toISOString();
       const ts = Date.now();
+      const safeLocId = slugifyLocationId(locationId);
 
       if (GITHUB_MODE) {
         const { data, sha } = await githubReadManifest(true);
-        const prevPath = data && data.activePdf && data.activePdf.path;
-        const repoPath = `data/pdfs/menu-${ts}.pdf`;
+        const loc = data.locations.find((l) => l.id === locationId);
+        if (!loc) throw new Error('Sede non trovata.');
+
+        const prevPath = loc.activePdf && loc.activePdf.path;
+        const repoPath = `data/pdfs/menu-${safeLocId}-${ts}.pdf`;
         const bytes = new Uint8Array(await file.arrayBuffer());
 
-        await githubPutFile(repoPath, bytesToBase64(bytes), `Aggiornamento PDF menù (${file.name})`);
+        await githubPutFile(repoPath, bytesToBase64(bytes), `Aggiornamento PDF sede ${loc.name} (${file.name})`);
 
         const nextMeta = {
           filename: file.name,
@@ -661,55 +723,16 @@
           pages,
           updatedAt: now
         };
-        const nextManifest = {
-          publicUrl: (data && data.publicUrl) || '',
-          activePdf: nextMeta
-        };
+        loc.activePdf = nextMeta;
 
-        await githubPutFile(
-          GITHUB_DATA_FILE,
-          utf8ToBase64(JSON.stringify(nextManifest, null, 2)),
-          'Pubblicazione nuovo menù PDF',
-          sha
-        );
+        await githubSaveManifest(data, `Pubblicazione menù sede ${loc.name}`, sha);
 
-        if (prevPath && prevPath !== repoPath) {
-          githubDeleteFile(prevPath, 'Rimozione PDF precedente').catch(() => {});
+        if (prevPath && prevPath !== repoPath && prevPath.startsWith('data/pdfs/menu-') && !prevPath.endsWith('wincity.pdf')) {
+          githubDeleteFile(prevPath, `Rimozione vecchio PDF sede ${loc.name}`).catch(() => {});
         }
-        notifyDataChanged();
         return nextMeta;
       }
 
-      if (SUPABASE_MODE) {
-        const rows = await supabaseRequest('/rest/v1/menu_categories?select=*&order=sort_order.asc&limit=1');
-        const target = rows && rows[0];
-        if (!target) throw new Error('Tabella menù non inizializzata su Supabase.');
-        const storagePath = `pdfs/menu-${ts}.pdf`;
-        await supabaseRequest(`/storage/v1/object/${encodeURIComponent(STORAGE_BUCKET)}/${storagePath}`, {
-          method: 'POST',
-          auth: true,
-          headers: { 'Content-Type': 'application/pdf', 'x-upsert': 'true' },
-          body: file
-        });
-        const publicUrl = `${SUPABASE_URL}/storage/v1/object/public/${encodeURIComponent(STORAGE_BUCKET)}/${storagePath}?v=${ts}`;
-        await supabaseRequest(`/rest/v1/menu_categories?id=eq.${encodeURIComponent(target.id)}`, {
-          method: 'PATCH',
-          auth: true,
-          body: {
-            pdf_url: publicUrl,
-            pdf_path: storagePath,
-            pdf_filename: file.name,
-            pdf_size: file.size,
-            pdf_pages: pages,
-            pdf_updated_at: now,
-            updated_at: now
-          }
-        });
-        notifyDataChanged();
-        return { filename: file.name, path: storagePath, url: publicUrl, size: file.size, pages, updatedAt: now };
-      }
-
-      // Se è attivo il server locale Wi-Fi, salva il PDF su disco così TUTTI i cellulari vedono subito il nuovo file!
       const wifiInfo = await fetchLocalWifiServerInfo();
       if (wifiInfo) {
         const resp = await fetch(`${detectedLocalBase}/api/upload-pdf`, {
@@ -717,7 +740,8 @@
           headers: {
             'Content-Type': 'application/pdf',
             'X-Filename': encodeURIComponent(file.name),
-            'X-Pages': String(pages || 1)
+            'X-Pages': String(pages || 1),
+            'X-Location-Id': encodeURIComponent(locationId)
           },
           body: file
         });
@@ -735,31 +759,108 @@
       }
 
       await ensureLocalSeeded();
-      const prevRec = await idbGet('meta', 'active_pdf');
-      const prevPath = prevRec && prevRec.value && prevRec.value.path;
-      const localPath = `local/menu-${ts}.pdf`;
-
-      await idbPut('files', {
-        path: localPath,
-        blob: file,
-        mimeType: 'application/pdf',
-        updatedAt: now
-      });
-
-      const nextMeta = {
-        filename: file.name,
-        path: localPath,
-        size: file.size,
-        pages,
-        updatedAt: now
-      };
-      await idbPut('meta', { key: 'active_pdf', value: nextMeta });
-
-      if (prevPath && prevPath !== localPath) {
-        await idbDelete('files', prevPath).catch(() => {});
-      }
+      const manifest = await this.getManifest();
+      const loc = manifest.locations.find((l) => l.id === locationId);
+      if (!loc) throw new Error('Sede non trovata.');
+      const prevPath = loc.activePdf && loc.activePdf.path;
+      const localPath = `local/menu-${safeLocId}-${ts}.pdf`;
+      await idbPut('files', { path: localPath, blob: file, mimeType: 'application/pdf', updatedAt: now });
+      loc.activePdf = { filename: file.name, path: localPath, size: file.size, pages, updatedAt: now };
+      await idbPut('meta', { key: 'manifest_v4', value: manifest });
+      if (prevPath && prevPath !== localPath) await idbDelete('files', prevPath).catch(() => {});
       notifyDataChanged();
-      return nextMeta;
+      return loc.activePdf;
+    },
+
+    // --- STATISTICHE SCANSIONI QR PER SEDE ---
+    async getScanStats(locations = []) {
+      const d = new Date();
+      const todayKey = `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, '0')}-${String(d.getDate()).padStart(2, '0')}`;
+
+      if (GITHUB_MODE) {
+        const owner = GITHUB_OWNER.toLowerCase().replace(/[^a-z0-9\-]/g, '');
+        const repo = GITHUB_REPO.toLowerCase().replace(/[^a-z0-9\-]/g, '');
+        const ns = `wincity-${owner}-${repo}`;
+
+        const fetchCount = async (key) => {
+          try {
+            const res = await fetch(`https://abacus.jasoncameron.dev/get/${encodeURIComponent(ns)}/${encodeURIComponent(key)}`, { cache: 'no-store' });
+            if (!res.ok) return 0;
+            const j = await res.json();
+            return Number(j && j.value) || 0;
+          } catch (_) {
+            return 0;
+          }
+        };
+
+        const rows = await Promise.all(
+          locations.map(async (loc) => {
+            const safeId = slugifyLocationId(loc.id);
+            const [total, today] = await Promise.all([
+              fetchCount(`sede-${safeId}`),
+              fetchCount(`day-${todayKey}-${safeId}`)
+            ]);
+            return { id: loc.id, name: loc.name, total, today };
+          })
+        );
+
+        const totalScans = rows.reduce((s, r) => s + r.total, 0);
+        const todayScans = rows.reduce((s, r) => s + r.today, 0);
+        return {
+          mode: 'cloud',
+          todayKey,
+          totalScans,
+          todayScans,
+          rows: rows.map((r) => ({
+            ...r,
+            pct: totalScans > 0 ? Math.round((r.total / totalScans) * 100) : 0
+          }))
+        };
+      }
+
+      // Modalità Server Locale Wi-Fi
+      const wifiInfo = await fetchLocalWifiServerInfo();
+      let totalsMap = {};
+      let todayMap = {};
+      if (wifiInfo) {
+        try {
+          const resp = await fetch(`${detectedLocalBase}/api/stats?t=${Date.now()}`, { cache: 'no-store' });
+          if (resp.ok) {
+            const data = await resp.json();
+            totalsMap = (data && data.totals) || {};
+            const tk = (data && data.todayKey) || todayKey;
+            todayMap = (data && data.daily && data.daily[tk]) || {};
+          }
+        } catch (_) {}
+      }
+
+      const rows = locations.map((loc) => ({
+        id: loc.id,
+        name: loc.name,
+        total: Number(totalsMap[loc.id]) || 0,
+        today: Number(todayMap[loc.id]) || 0
+      }));
+      const totalScans = rows.reduce((s, r) => s + r.total, 0);
+      const todayScans = rows.reduce((s, r) => s + r.today, 0);
+      return {
+        mode: 'local',
+        todayKey,
+        totalScans,
+        todayScans,
+        rows: rows.map((r) => ({
+          ...r,
+          pct: totalScans > 0 ? Math.round((r.total / totalScans) * 100) : 0
+        }))
+      };
+    },
+
+    async resetLocalStats() {
+      if (GITHUB_MODE) throw new Error('In modalità online i contatori sono cumulativi permanenti.');
+      const wifiInfo = await fetchLocalWifiServerInfo();
+      if (wifiInfo) {
+        await fetch(`${detectedLocalBase}/api/stats/reset`, { method: 'POST' });
+        notifyDataChanged();
+      }
     }
   };
 

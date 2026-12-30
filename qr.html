@@ -3,8 +3,8 @@
 <head>
   <meta charset="UTF-8" />
   <meta name="viewport" content="width=device-width, initial-scale=1.0" />
-  <title>Cartello Espositore A5 — Sisal Wincity Diaz</title>
-  <link rel="stylesheet" href="css/theme.css?v=7" />
+  <title>Cartello Espositore A5 Multi-Sede</title>
+  <link rel="stylesheet" href="css/theme.css?v=12" />
   <style>
     .qr-launch-body {
       min-height: 100dvh;
@@ -14,20 +14,43 @@
       display: flex;
       align-items: center;
       justify-content: center;
-      padding: 24px 16px;
+      padding: 20px 16px;
     }
     .qr-launch-wrap {
       width: 100%;
-      max-width: 460px;
+      max-width: 470px;
       display: flex;
       flex-direction: column;
       align-items: center;
-      gap: 16px;
+      gap: 14px;
+    }
+    .sede-switcher {
+      display: flex;
+      flex-wrap: wrap;
+      justify-content: center;
+      gap: 7px;
+      width: 100%;
+    }
+    .sede-pill {
+      appearance: none;
+      border: 1px solid #d8d4ca;
+      background: #ffffff;
+      color: #262522;
+      border-radius: 999px;
+      padding: 7px 14px;
+      font-size: 0.83rem;
+      font-weight: 600;
+      cursor: pointer;
+    }
+    .sede-pill.active {
+      background: #181817;
+      color: #ffffff;
+      border-color: #181817;
     }
     .stand-card-live {
       position: relative;
       width: 100%;
-      max-width: 390px;
+      max-width: 380px;
       aspect-ratio: 148 / 210;
       border-radius: 10px;
       overflow: hidden;
@@ -59,7 +82,7 @@
       background: #ffffff;
       border: 1px solid #e4e1d9;
       border-radius: 16px;
-      padding: 18px;
+      padding: 16px;
       text-align: center;
       box-shadow: 0 8px 24px rgba(17, 17, 16, 0.06);
     }
@@ -70,12 +93,12 @@
       background: #f7f6f2;
       border: 1px solid #e4e1d9;
       font-family: ui-monospace, SFMono-Regular, Consolas, monospace;
-      font-size: 0.84rem;
+      font-size: 0.8rem;
       color: #8f6b29;
       word-break: break-all;
     }
     .qr-pdf-info {
-      margin: 0 0 14px;
+      margin: 0 0 12px;
       font-size: 0.8rem;
       color: #625f59;
     }
@@ -98,133 +121,97 @@
       display: inline-flex;
       align-items: center;
       justify-content: center;
-      transition: all 180ms ease;
-    }
-    .qr-btn:hover {
-      background: #eceae2;
     }
     .qr-btn.primary {
       background: #181817;
       color: #ffffff;
       border-color: #181817;
     }
-    .qr-btn.primary:hover {
-      background: #302f2c;
-    }
-    @media (max-width: 420px) {
-      .qr-btn-grid { grid-template-columns: 1fr; }
-    }
   </style>
 </head>
 <body class="qr-launch-body">
   <main class="qr-launch-wrap">
+    <div class="sede-switcher" id="sedeSwitcher"></div>
+
     <div class="stand-card-live">
-      <img src="data/sfondo-espositore.jpg?v=7" alt="Cartello espositore Sisal Wincity Diaz" id="standBgImg" />
+      <img src="data/sfondo-espositore.jpg?v=12" alt="Cartello espositore A5" id="standBgImg" />
       <div class="stand-qr-overlay">
         <canvas id="mainQrCanvas" width="580" height="580"></canvas>
       </div>
     </div>
 
     <div class="qr-controls-card">
-      <div id="qrModeBadge" style="display:inline-block; margin-bottom:10px; padding:4px 12px; border-radius:999px; font-size:0.75rem; font-weight:700; background:#fbf7ee; color:#8f6b29; border:1px solid #e2d4b7;">
-        ● Modalità Wi-Fi Locale
-      </div>
-      <div class="qr-url-chip" id="qrTargetUrl">Rilevamento indirizzo…</div>
-      <p class="qr-pdf-info" id="qrPdfMeta">Caricamento PDF attivo…</p>
-      <p style="margin: 0 0 14px; font-size: 0.76rem; color: #15803d; background: #f0fdf4; border: 1px solid #bbf7d0; border-radius: 8px; padding: 7px 10px;">
-        <strong>QR Code Fisso:</strong> il disegno del QR non cambia mai quando carichi un nuovo PDF; scansionandolo dal cellulare si apre sempre l’ultimo menù pubblicato qui sopra.
-      </p>
-
+      <div class="qr-url-chip" id="qrTargetUrl">Caricamento…</div>
+      <p class="qr-pdf-info" id="qrPdfMeta">Caricamento menù sede…</p>
       <div class="qr-btn-grid">
-        <button type="button" class="qr-btn primary" id="btnDlPdf">Scarica A5 PDF Stampa</button>
-        <button type="button" class="qr-btn" id="btnDlPng">Scarica A5 PNG 300 DPI</button>
-        <a class="qr-btn" href="index.html" target="_blank" rel="noopener">Apri Menù sul PC ↗</a>
+        <button type="button" class="qr-btn primary" id="btnDlPdf">Scarica A5 PDF</button>
+        <button type="button" class="qr-btn" id="btnDlPng">Scarica A5 PNG</button>
+        <a class="qr-btn" id="btnOpenMenuLink" href="index.html" target="_blank" rel="noopener">Apri Menù Sede ↗</a>
         <a class="qr-btn" href="admin.html">Area Admin (Sergio)</a>
       </div>
     </div>
   </main>
 
-  <script src="config.js?v=8"></script>
-  <script src="js/qrcode-gen.js?v=8"></script>
-  <script src="js/pdf-validator.js?v=8"></script>
-  <script src="js/storage.js?v=8"></script>
+  <script src="config.js?v=12"></script>
+  <script src="js/qrcode-gen.js?v=12"></script>
+  <script src="js/pdf-validator.js?v=12"></script>
+  <script src="js/storage.js?v=12"></script>
   <script>
     (async function () {
-      let targetUrl = window.location.href.replace(/qr\.html.*$/i, '');
-      let lastRenderedUrl = '';
+      const params = new URLSearchParams(window.location.search);
+      let selectedId = (params.get('sede') || '').trim().toLowerCase();
+      let manifest = null;
+      let currentUrl = '';
 
-      async function syncQrInfo() {
-        let loadedFromLocalApi = false;
-        if (!/\.github\.io$/i.test(window.location.hostname || '')) {
-          try {
-            const resp = await fetch('/api/info?t=' + Date.now(), { cache: 'no-store' });
-            if (resp.ok) {
-              loadedFromLocalApi = true;
-              const info = await resp.json();
-              const savedPublic = info.manifest && info.manifest.publicUrl ? info.manifest.publicUrl.trim() : '';
-              targetUrl = savedPublic || info.wifiUrl || targetUrl;
+      async function render() {
+        manifest = await window.DataService.getManifest();
+        const locs = manifest.locations || [];
+        if (!locs.length) return;
+        const activeLoc =
+          locs.find((l) => l.id === selectedId) ||
+          locs.find((l) => l.id === manifest.defaultLocationId) ||
+          locs[0];
+        selectedId = activeLoc.id;
 
-              const pdf = info.manifest && info.manifest.activePdf;
-              if (pdf) {
-                const sizeTxt = window.FileValidator ? window.FileValidator.formatBytes(pdf.size || 0) : '';
-                let timeTxt = '';
-                if (pdf.updatedAt) {
-                  try {
-                    timeTxt = ' · Agg. ' + new Intl.DateTimeFormat('it-IT', { hour: '2-digit', minute: '2-digit' }).format(new Date(pdf.updatedAt));
-                  } catch (_) {}
-                }
-                document.getElementById('qrPdfMeta').textContent =
-                  `Menù attivo: ${pdf.filename} · ${pdf.pages || 1} ${(pdf.pages || 1) === 1 ? 'pagina' : 'pagine'}${sizeTxt ? ' · ' + sizeTxt : ''}${timeTxt}`;
-              }
-            }
-          } catch (_) {}
-        }
-
-        if (!loadedFromLocalApi && window.DataService) {
-          try {
-            const [pubUrl, activeData] = await Promise.all([
-              window.DataService.getPublicUrl(),
-              window.DataService.getActiveMenuPdf()
-            ]);
-            if (pubUrl) targetUrl = pubUrl;
-            const pdf = activeData && activeData.meta;
-            if (pdf) {
-              const sizeTxt = window.FileValidator ? window.FileValidator.formatBytes(pdf.size || 0) : '';
-              document.getElementById('qrPdfMeta').textContent =
-                `Menù attivo: ${pdf.filename} · ${pdf.pages || 1} ${(pdf.pages || 1) === 1 ? 'pagina' : 'pagine'}${sizeTxt ? ' · ' + sizeTxt : ''}`;
-            }
-          } catch (_) {}
-        }
-
-        document.getElementById('qrTargetUrl').textContent = targetUrl;
-        const badge = document.getElementById('qrModeBadge');
-        if (badge) {
-          if (/^https:\/\//i.test(targetUrl)) {
-            badge.textContent = '✓ Attivo in 4G / 5G — scansionabile da qualsiasi cellulare senza Wi-Fi';
-            badge.style.background = '#f0fdf4';
-            badge.style.color = '#15803d';
-            badge.style.borderColor = '#bbf7d0';
-          } else {
-            badge.textContent = '● Modalità Wi-Fi Locale (stesso Wi-Fi del PC)';
-            badge.style.background = '#fbf7ee';
-            badge.style.color = '#8f6b29';
-            badge.style.borderColor = '#e2d4b7';
-          }
-        }
-        if (targetUrl !== lastRenderedUrl) {
-          lastRenderedUrl = targetUrl;
-          window.QRCodeStudio.renderToCanvas(document.getElementById('mainQrCanvas'), targetUrl, {
-            size: 580,
-            fg: '#111111',
-            bg: '#FFFFFF',
-            quietZone: 2
+        const switcher = document.getElementById('sedeSwitcher');
+        switcher.innerHTML = '';
+        locs.forEach((loc) => {
+          const b = document.createElement('button');
+          b.type = 'button';
+          b.className = `sede-pill ${loc.id === selectedId ? 'active' : ''}`;
+          b.textContent = loc.name;
+          b.addEventListener('click', () => {
+            selectedId = loc.id;
+            render();
           });
-        }
-      }
+          switcher.appendChild(b);
+        });
 
-      await syncQrInfo();
-      window.DataService.onDataChanged(syncQrInfo);
-      setInterval(syncQrInfo, 3000);
+        const base =
+          (manifest.publicUrl && manifest.publicUrl.trim()) ||
+          window.location.href.replace(/qr\.html.*$/i, '');
+        currentUrl = window.DataService.buildLocationUrl(base, activeLoc.id, manifest.defaultLocationId);
+
+        document.getElementById('qrTargetUrl').textContent = currentUrl;
+        document.getElementById('btnOpenMenuLink').href = `index.html?sede=${encodeURIComponent(activeLoc.id)}`;
+
+        const pdf = activeLoc.activePdf;
+        if (pdf) {
+          const sizeTxt = window.FileValidator ? window.FileValidator.formatBytes(pdf.size || 0) : '';
+          document.getElementById('qrPdfMeta').textContent =
+            `Sede ${activeLoc.name} · ${pdf.filename} (${pdf.pages || 1} pag.${sizeTxt ? ' · ' + sizeTxt : ''})`;
+        } else {
+          document.getElementById('qrPdfMeta').textContent =
+            `Sede ${activeLoc.name} · Nessun PDF caricato (caricalo dall’Area Admin)`;
+        }
+
+        window.QRCodeStudio.renderToCanvas(document.getElementById('mainQrCanvas'), currentUrl, {
+          size: 580,
+          fg: '#111111',
+          bg: '#FFFFFF',
+          quietZone: 2
+        });
+      }
 
       function dl(blob, name) {
         const u = URL.createObjectURL(blob);
@@ -238,22 +225,23 @@
       }
 
       const bgImg = document.getElementById('standBgImg');
-
       document.getElementById('btnDlPng').addEventListener('click', async () => {
-        const blob = await window.QRCodeStudio.createHighResPngBlob(targetUrl, {
+        const blob = await window.QRCodeStudio.createHighResPngBlob(currentUrl, {
           style: 'a5-stand',
           bgImg: bgImg.complete && bgImg.naturalWidth > 0 ? bgImg : null
         });
-        dl(blob, 'cartello-espositore-a5-wincity-diaz-300dpi.png');
+        dl(blob, `cartello-espositore-a5-${selectedId || 'menu'}-300dpi.png`);
+      });
+      document.getElementById('btnDlPdf').addEventListener('click', () => {
+        const blob = window.QRCodeStudio.createPrintReadyPdfBlob(currentUrl, {
+          style: 'a5-stand',
+          bgImg: bgImg.complete && bgImg.naturalWidth > 0 ? bgImg : null
+        });
+        dl(blob, `cartello-espositore-a5-${selectedId || 'menu'}.pdf`);
       });
 
-      document.getElementById('btnDlPdf').addEventListener('click', () => {
-        const blob = window.QRCodeStudio.createPrintReadyPdfBlob(targetUrl, {
-          style: 'a5-stand',
-          bgImg: bgImg.complete && bgImg.naturalWidth > 0 ? bgImg : null
-        });
-        dl(blob, 'cartello-espositore-a5-wincity-diaz.pdf');
-      });
+      await render();
+      window.DataService.onDataChanged(render);
     })();
   </script>
 </body>

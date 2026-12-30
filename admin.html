@@ -4,9 +4,9 @@
   <meta charset="UTF-8" />
   <meta name="viewport" content="width=device-width, initial-scale=1.0" />
   <meta name="robots" content="noindex, nofollow" />
-  <title>Area Admin — Gestione Menù PDF e QR Code</title>
-  <link rel="stylesheet" href="css/theme.css?v=7" />
-  <link rel="stylesheet" href="css/admin.css?v=7" />
+  <title>Area Admin Multi-Sede — Gestione Menù PDF e QR Code</title>
+  <link rel="stylesheet" href="css/theme.css?v=13" />
+  <link rel="stylesheet" href="css/admin.css?v=13" />
 </head>
 <body class="admin-body">
   <!-- ========================================================================
@@ -16,7 +16,7 @@
     <div class="login-card">
       <div class="login-logo-wrap" id="loginLogoWrap">
         <img
-          src="data/logo.png"
+          src="data/logo.png?v=12"
           alt="Logo"
           class="login-logo-img hidden"
           id="loginLogoImg"
@@ -27,7 +27,7 @@
       </div>
 
       <h1>Accesso Amministrazione</h1>
-      <p class="login-subtitle">Inserisci User e Password per gestire il menù PDF e il QR code.</p>
+      <p class="login-subtitle">Gestisci i menù PDF e i QR code di tutte le sedi da un unico pannello.</p>
 
       <div class="form-error hidden" id="loginError" role="alert"></div>
 
@@ -71,14 +71,14 @@
   </section>
 
   <!-- ========================================================================
-       PANNELLO ADMIN (SFONDO BIANCO + LOGO)
+       PANNELLO ADMIN MULTI-SEDE (SFONDO BIANCO + LOGO)
        ======================================================================== -->
   <div class="hidden" id="dashboardView">
     <header class="admin-topbar">
       <div class="admin-topbar-inner">
         <div class="topbar-brand">
           <img
-            src="data/logo.png"
+            src="data/logo.png?v=12"
             alt="Logo"
             class="topbar-logo-img hidden"
             id="topbarLogoImg"
@@ -87,7 +87,7 @@
           />
           <div class="topbar-emblem" id="topbarEmblem">PDF</div>
           <div>
-            <h1 class="topbar-title">Gestione Menù PDF</h1>
+            <h1 class="topbar-title">Gestione Menù Multi-Sede</h1>
             <p class="topbar-sub" id="topbarDirectorUser">Admin</p>
           </div>
         </div>
@@ -97,11 +97,11 @@
             <span class="mode-dot"></span>
             <span id="modePillText">Locale Wi-Fi</span>
           </span>
-          <a class="btn btn-secondary btn-sm" href="qr.html" target="_blank" rel="noopener">
+          <a class="btn btn-secondary btn-sm" id="btnOpenQrTop" href="qr.html" target="_blank" rel="noopener">
             Schermata QR ↗
           </a>
-          <a class="btn btn-outline-gold btn-sm" href="index.html" target="_blank" rel="noopener">
-            Apri Menù PDF ↗
+          <a class="btn btn-outline-gold btn-sm" id="btnOpenMenuTop" href="index.html" target="_blank" rel="noopener">
+            Apri Menù Sede ↗
           </a>
           <button type="button" class="btn btn-secondary btn-sm" id="btnLogout">
             Esci
@@ -113,32 +113,32 @@
     <nav class="admin-tabs-wrap" aria-label="Sezioni pannello">
       <div class="admin-tabs">
         <button type="button" class="tab-btn active" data-tab="pdf">Menù PDF</button>
-        <button type="button" class="tab-btn" data-tab="qrcode">QR Code Permanente</button>
-        <button type="button" class="tab-btn" data-tab="security">Credenziali &amp; Pubblicazione Gratis</button>
+        <button type="button" class="tab-btn" data-tab="qrcode">Cartello A5 &amp; QR Code</button>
+        <button type="button" class="tab-btn" data-tab="stats">Statistiche</button>
+        <button type="button" class="tab-btn" data-tab="security">Credenziali &amp; Pubblicazione</button>
       </div>
     </nav>
 
     <main class="admin-main">
-      <!-- Avviso Modalità Locale -->
-      <div class="mode-notice-banner hidden" id="localModeBanner">
-        <div>
-          <strong>Modalità Locale Wi-Fi attiva:</strong> puoi già scansionare il QR code dal cellulare collegato allo stesso Wi-Fi. Quando vorrai pubblicarla online <strong>gratis per sempre, senza dominio e senza pause</strong>, usa GitHub Pages.
+      <!-- BARRA SELETTORE SEDI (VISIBILE SU MENÙ PDF E CARTELLO A5) -->
+      <section class="locations-bar-card" id="locationsBarSection" aria-label="Selezione sede">
+        <div class="locations-bar-header">
+          <h2 class="locations-bar-title">Seleziona Sede da Gestire</h2>
+          <span class="muted-small" id="locationsSummaryText" style="font-size: 0.78rem;">—</span>
         </div>
-        <button type="button" class="btn btn-outline-gold btn-sm" data-goto-tab="security">
-          Istruzioni pubblicazione →
-        </button>
-      </div>
+        <div class="locations-pills" id="locationsPills"></div>
+      </section>
 
       <!-- ====================================================================
-           SCHEDA 1: MENÙ PDF ATTIVO
+           SCHEDA 1: MENÙ PDF DELLA SEDE SELEZIONATA
            ==================================================================== -->
       <section class="tab-panel" id="tab-pdf">
         <div class="panel-card">
           <div class="panel-card-header">
             <div>
-              <h2 class="panel-card-title">Menù PDF Attualmente Pubblicato</h2>
-              <p class="panel-card-desc">
-                Chi scansiona il QR code dal cellulare apre direttamente ed esclusivamente questo file PDF.
+              <h2 class="panel-card-title" id="pdfCardHeading">Menù PDF — Sede</h2>
+              <p class="panel-card-desc" id="pdfCardSub">
+                Chi scansiona il QR code sui tavoli di questa sede apre direttamente ed esclusivamente questo file PDF.
               </p>
             </div>
             <span class="status-badge published" id="activePdfBadge">Attivo</span>
@@ -154,7 +154,7 @@
               </div>
               <div class="category-actions-row">
                 <button type="button" class="btn btn-primary" id="btnSelectNewPdf">
-                  Sostituisci PDF
+                  Carica / Sostituisci PDF
                 </button>
                 <button type="button" class="btn btn-outline-gold" id="btnPreviewCurrentPdf">
                   Visualizza Anteprima
@@ -162,74 +162,96 @@
               </div>
             </div>
             <p class="form-help" style="margin-top: 14px;">
-              Puoi anche trascinare un nuovo file <code>.pdf</code> dentro questo riquadro (massimo 20 MB). Vedrai sempre l’anteprima prima della pubblicazione.
+              Puoi anche trascinare un nuovo file <code>.pdf</code> dentro questo riquadro (massimo 20 MB). Il cambio vale <strong>solo per questa sede</strong> e non modifica le altre sedi.
             </p>
           </div>
           <input type="file" id="hiddenPdfInput" accept="application/pdf,.pdf" class="hidden" />
+
+          <!-- Gestione della sede selezionata -->
+          <div class="loc-meta-actions">
+            <button type="button" class="btn btn-secondary btn-sm" id="btnRenameLocation">
+              Rinomina sede
+            </button>
+            <button type="button" class="btn btn-outline-gold btn-sm" id="btnSetDefaultLocation">
+              Imposta come sede principale
+            </button>
+            <button type="button" class="btn btn-danger btn-sm" id="btnDeleteLocation">
+              Elimina sede
+            </button>
+          </div>
         </div>
       </section>
 
       <!-- ====================================================================
-           SCHEDA 2: FOGLIO DA TAVOLO A5 & QR CODE PERMANENTE
+           SCHEDA 2: CARTELLO A5 & QR CODE DEDICATO ALLA SEDE SELEZIONATA
            ==================================================================== -->
       <section class="tab-panel hidden" id="tab-qrcode">
         <div class="qr-studio-grid">
           <div class="panel-card">
             <div class="panel-card-header">
               <div>
-                <h2 class="panel-card-title">Foglio Espositore da Tavolo A5 (QR Fisso)</h2>
+                <h2 class="panel-card-title" id="qrCardHeading">Cartello Espositore A5 — Sede</h2>
                 <p class="panel-card-desc">
-                  Stampa questo foglio in formato <strong>A5 (148 × 210 mm)</strong> e inseriscilo nell’espositore fisso sui tavoli. Il QR code resta sempre uguale: ogni volta che carichi un nuovo PDF dall’Admin, i clienti leggeranno automaticamente il menù aggiornato.
+                  Ogni sede ha il <strong>proprio QR code permanente</strong>: stampi il cartello A5 una volta sola e lo lasci fisso sui tavoli di questa sede. Quando cambi il PDF della sede, il cartello si aggiorna in automatico!
                 </p>
               </div>
             </div>
 
             <div class="form-group">
-              <label class="form-label" for="inputPublicUrl">Indirizzo collegato al QR code</label>
+              <label class="form-label" for="inputPublicUrl">Indirizzo base del sito (valido per tutte le sedi)</label>
               <div style="display: flex; gap: 8px; flex-wrap: wrap;">
                 <input
                   class="form-input"
                   style="flex: 1; min-width: 220px;"
                   type="url"
                   id="inputPublicUrl"
-                  placeholder="https://tuo-username.github.io/menu/"
+                  placeholder="https://eliatiziana-work.github.io/Menu/"
                 />
                 <button type="button" class="btn btn-secondary" id="btnSavePublicUrl">Salva URL</button>
               </div>
               <p class="form-help">
-                In locale rileva automaticamente l’indirizzo Wi-Fi del PC per le prove col cellulare. Quando pubblicherai online su GitHub Pages, rileverà l’indirizzo permanente <code>https://...</code>.
+                Indirizzo completo di questa sede: <code id="qrFullLocationUrl">—</code>
               </p>
-              <div class="qr-warning-box hidden" id="qrLocalWarning">
-                <strong>Per le prove sul tuo Wi-Fi va già benissimo!</strong> Quando vorrai stampare i fogli definitivi anche per clienti in 4G/5G, inserisci qui l’indirizzo pubblico gratuito <code>https://...</code> e riscarica il PDF A5 definitivo.
+            </div>
+
+            <div class="form-group">
+              <label class="form-label">Sfondo grafico del cartello A5 (opzionale per questa sede)</label>
+              <div style="display: flex; gap: 8px; flex-wrap: wrap; align-items: center;">
+                <label class="btn btn-secondary btn-sm" for="inputCustomStandBg" style="cursor: pointer;">
+                  Cambia immagine sfondo A5…
+                </label>
+                <input type="file" id="inputCustomStandBg" accept="image/png,image/jpeg,image/webp" class="hidden" />
+                <button type="button" class="btn btn-secondary btn-sm hidden" id="btnResetStandBg">
+                  Ripristina sfondo predefinito
+                </button>
               </div>
+              <p class="form-help">
+                Se Roma o Firenze hanno una grafica espositore dedicata (con riquadro bianco al centro), puoi selezionarla qui per generare il loro PDF A5 personalizzato.
+              </p>
             </div>
 
             <div style="display: flex; flex-direction: column; gap: 10px; margin-top: 20px;">
               <button type="button" class="btn btn-primary" id="btnDownloadA5Pdf">
-                Scarica Foglio Espositore A5 (PDF Stampa Vettoriale)
+                Scarica Cartello A5 di questa sede (PDF Stampa)
               </button>
               <div style="display: flex; gap: 10px; flex-wrap: wrap;">
                 <button type="button" class="btn btn-outline-gold" style="flex: 1;" id="btnDownloadA5Png">
-                  Scarica Foglio A5 (PNG 300 DPI)
+                  Cartello A5 (PNG 300 DPI)
                 </button>
                 <button type="button" class="btn btn-secondary" style="flex: 1;" id="btnDownloadQrPng">
                   Solo QR Code (PNG 2048 px)
                 </button>
               </div>
             </div>
-
-            <p class="form-help" style="margin-top: 12px;">
-              Formato esatto <strong>A5 verticale (148 × 210 mm)</strong> con margine inferiore di sicurezza di 24 mm così la base dell’espositore da tavolo non copre mai le scritte.
-            </p>
           </div>
 
           <div class="qr-preview-card">
-            <p class="form-label" style="color: #8f6b29; letter-spacing: 0.12em; text-transform: uppercase; margin-bottom: 14px;">
-              Anteprima Cartello Espositore A5
+            <p class="form-label" id="qrPreviewBadge" style="color: #8f6b29; letter-spacing: 0.1em; text-transform: uppercase; margin-bottom: 14px;">
+              Anteprima Cartello A5
             </p>
             <div class="a5-sheet-preview">
               <img
-                src="data/sfondo-espositore.jpg?v=7"
+                src="data/sfondo-espositore.jpg?v=12"
                 alt="Sfondo cartello espositore A5"
                 class="a5-bg-img"
                 id="a5BgPreviewImg"
@@ -244,7 +266,84 @@
       </section>
 
       <!-- ====================================================================
-           SCHEDA 3: CREDENZIALI & PUBBLICAZIONE GRATIS
+           SCHEDA 3: STATISTICHE SCANSIONI QR CODE (CONFRONTO TRA SEDI)
+           ==================================================================== -->
+      <section class="tab-panel hidden" id="tab-stats">
+        <div class="panel-card">
+          <div class="panel-card-header">
+            <div>
+              <h2 class="panel-card-title">Statistiche Scansioni QR Code</h2>
+              <p class="panel-card-desc" id="statsSubtitle">
+                Conteggio automatico delle scansioni dei QR code per ogni sede (Milano, Roma, Firenze e altre sedi).
+              </p>
+            </div>
+            <div class="stats-header-actions">
+              <button type="button" class="btn btn-primary btn-sm" id="btnRefreshStats">
+                Aggiorna dati
+              </button>
+              <button type="button" class="btn btn-outline-gold btn-sm" id="btnExportStatsCsv">
+                Esporta Excel (CSV)
+              </button>
+              <button type="button" class="btn btn-danger btn-sm hidden" id="btnResetLocalStats">
+                Azzera conteggi locali
+              </button>
+            </div>
+          </div>
+
+          <div class="stats-kpi-grid">
+            <div class="stats-kpi-card">
+              <span class="stats-kpi-label">Scansioni Totali</span>
+              <span class="stats-kpi-value" id="kpiTotalScans">0</span>
+              <span class="stats-kpi-sub" id="kpiTotalSub">Tutte le sedi combinate</span>
+            </div>
+            <div class="stats-kpi-card">
+              <span class="stats-kpi-label">Scansioni Oggi</span>
+              <span class="stats-kpi-value" id="kpiTodayScans">0</span>
+              <span class="stats-kpi-sub" id="kpiTodayDate">Data odierna</span>
+            </div>
+            <div class="stats-kpi-card">
+              <span class="stats-kpi-label">Sede più scansionata</span>
+              <span class="stats-kpi-value" id="kpiTopLocation">—</span>
+              <span class="stats-kpi-sub" id="kpiTopLocationSub">Nessuna scansione registrata</span>
+            </div>
+          </div>
+
+          <div class="stats-chart-box">
+            <div class="stats-chart-toolbar">
+              <h3 class="stats-chart-title" id="statsChartHeading">Confronto Scansioni tra Sedi</h3>
+              <div class="stats-metric-toggle" role="group" aria-label="Metrica grafico">
+                <button type="button" class="stats-metric-btn active" id="btnStatsMetricTotal">Totali</button>
+                <button type="button" class="stats-metric-btn" id="btnStatsMetricToday">Oggi</button>
+              </div>
+            </div>
+            <div class="stats-columns-wrap" id="statsChartColumns"></div>
+            <p class="stats-empty-note hidden" id="statsEmptyNote">
+              Nessuna scansione ancora registrata per questo periodo. Scansiona un QR code o clicca "Apri Menù" in alto per veder salire subito il contatore.
+            </p>
+          </div>
+
+          <div class="stats-table-wrap">
+            <table class="stats-table">
+              <thead>
+                <tr>
+                  <th>Sede</th>
+                  <th class="num">Oggi</th>
+                  <th class="num">Totali</th>
+                  <th class="num">Quota %</th>
+                </tr>
+              </thead>
+              <tbody id="statsTableBody"></tbody>
+            </table>
+          </div>
+
+          <p class="form-help" style="margin-top: 14px;" id="statsPrivacyNote">
+            Conteggio 100% gratuito e anonimo: non raccoglie dati personali né cookie, e non rallenta mai l’apertura del menù PDF sui cellulari.
+          </p>
+        </div>
+      </section>
+
+      <!-- ====================================================================
+           SCHEDA 4: CREDENZIALI & PUBBLICAZIONE GRATIS
            ==================================================================== -->
       <section class="tab-panel hidden" id="tab-security">
         <div class="panel-card">
@@ -256,7 +355,7 @@
           </div>
 
           <div id="localSecurityBlock">
-            <h3 style="margin: 0 0 12px; font-size: 1.02rem; color: #161615;">Modifica User e Password di accesso</h3>
+            <h3 style="margin: 0 0 12px; font-size: 1.02rem; color: #161615;">Modifica User e Password di accesso locale</h3>
             <form id="localPassForm" style="max-width: 440px;">
               <div class="form-group">
                 <label class="form-label" for="secUser">User</label>
@@ -272,27 +371,14 @@
               </div>
               <button type="submit" class="btn btn-primary">Aggiorna Credenziali</button>
             </form>
-
-            <hr style="border: none; border-top: 1px solid #eceae4; margin: 26px 0;" />
-
-            <h3 style="margin: 0 0 8px; font-size: 1.02rem; color: #8f6b29;">
-              Pubblicazione online gratis per sempre (GitHub Pages — senza dominio e senza pause)
-            </h3>
-            <ol class="checklist-steps">
-              <li>Crea un account gratuito su <strong>github.com</strong> e un repository pubblico chiamato <code>menu</code>.</li>
-              <li>Apri <code>config.js</code> e inserisci il tuo username in <code>GITHUB_OWNER</code> e <code>'menu'</code> in <code>GITHUB_REPO</code>.</li>
-              <li>Carica tutti i file della cartella nel repository dal browser (<em>uploading an existing file</em>).</li>
-              <li>Attiva <strong>Settings → Pages → Branch: main</strong> per avere l’indirizzo permanente gratuito <code>https://tuo-username.github.io/menu/</code>.</li>
-              <li>Genera la Chiave di Accesso (<em>Fine-grained token</em> solo su <code>menu</code>, permesso <em>Contents: Read and write</em>).</li>
-            </ol>
           </div>
 
           <div id="cloudSecurityBlock" class="hidden">
             <p style="margin: 0; color: #15803d; font-weight: 600;" id="cloudStatusHeadline">
-              ✓ Connesso online in modalità permanente gratuita.
+              ✓ Connesso online in modalità permanente gratuita (Multi-Sede).
             </p>
             <p class="muted-small" style="margin-top: 10px;" id="cloudStatusBody">
-              Ogni nuovo PDF pubblicato viene salvato online in modo permanente ed è immediatamente aperto da chi scansiona il QR code.
+              Ogni sede ha il proprio QR code permanente e il proprio PDF salvato online su GitHub Pages senza costi né pause.
             </p>
           </div>
         </div>
@@ -331,13 +417,47 @@
     </div>
   </div>
 
+  <!-- ========================================================================
+       MODAL: AGGIUNGI / RINOMINA SEDE
+       ======================================================================== -->
+  <div class="admin-modal-backdrop hidden" id="locationModal" role="dialog" aria-modal="true" aria-labelledby="locationModalTitle">
+    <div class="sede-modal-box">
+      <h3 id="locationModalTitle" style="margin: 0 0 14px; font-family: var(--font-serif); font-size: 1.55rem;">Nuova Sede</h3>
+      <form id="locationModalForm">
+        <div class="form-group">
+          <label class="form-label" for="locationNameInput">Nome della sede *</label>
+          <input class="form-input" type="text" id="locationNameInput" placeholder="Es. Torino, Napoli, Milano Brera…" maxlength="50" required />
+          <p class="form-help" id="locationModalHelp">Verrà generato automaticamente un QR code permanente dedicato a questa sede.</p>
+        </div>
+        <div style="display: flex; justify-content: flex-end; gap: 10px; margin-top: 18px;">
+          <button type="button" class="btn btn-secondary" id="btnCancelLocationModal">Annulla</button>
+          <button type="submit" class="btn btn-primary" id="btnSaveLocationModal">Salva</button>
+        </div>
+      </form>
+    </div>
+  </div>
+
+  <!-- ========================================================================
+       MODAL: CONFERMA ELIMINAZIONE SEDE
+       ======================================================================== -->
+  <div class="admin-modal-backdrop hidden" id="confirmModal" role="dialog" aria-modal="true" aria-labelledby="confirmModalTitle">
+    <div class="sede-modal-box">
+      <h3 id="confirmModalTitle" style="margin: 0 0 10px; font-family: var(--font-serif); font-size: 1.5rem;">Elimina Sede</h3>
+      <p class="muted-small" id="confirmModalText" style="margin: 0; line-height: 1.5;"></p>
+      <div style="display: flex; justify-content: flex-end; gap: 10px; margin-top: 18px;">
+        <button type="button" class="btn btn-secondary" id="btnConfirmCancel">Annulla</button>
+        <button type="button" class="btn btn-danger" id="btnConfirmOk">Elimina</button>
+      </div>
+    </div>
+  </div>
+
   <div class="toast-container" id="toastContainer" aria-live="polite"></div>
 
-  <script src="config.js?v=8"></script>
-  <script src="js/qrcode-gen.js?v=8"></script>
-  <script src="js/pdf-viewer.js?v=8"></script>
-  <script src="js/pdf-validator.js?v=8"></script>
-  <script src="js/storage.js?v=8"></script>
-  <script src="js/admin.js?v=8"></script>
+  <script src="config.js?v=13"></script>
+  <script src="js/qrcode-gen.js?v=13"></script>
+  <script src="js/pdf-viewer.js?v=13"></script>
+  <script src="js/pdf-validator.js?v=13"></script>
+  <script src="js/storage.js?v=13"></script>
+  <script src="js/admin.js?v=13"></script>
 </body>
 </html>

@@ -118,6 +118,9 @@
       const zoomLbl = document.getElementById('zoomLevelLabel');
       const loadingMsg = document.getElementById('loadingMsg');
 
+      const urlParams = new URLSearchParams(window.location.search);
+      const requestedSede = (urlParams.get('sede') || '').trim().toLowerCase();
+
       let pdfDoc = null;
       let pdfBlob = null;
       let pdfFilename = 'menu.pdf';
@@ -157,8 +160,6 @@
           try {
             await loadScript(url, 5000);
             if (window.pdfjsLib) {
-              // Evita blocchi cross-origin Worker sui cellulari (iOS Safari / Android Chrome / 4G)
-              // eseguendo il parser in-thread sicuro e istantaneo per PDF di menù!
               window.pdfjsLib.GlobalWorkerOptions.workerSrc = '';
               return window.pdfjsLib;
             }
@@ -167,13 +168,46 @@
         return null;
       }
 
-      // Carica direttamente /menu.pdf in modalità locale/demo 4G;
-      // su GitHub Pages legge subito data/menu.json da GitHub (zero 404, velocità massima!).
-      async function fetchActivePdf() {
+      function resolveLocationFromManifest(manifest) {
+        if (!manifest) return null;
+        if (Array.isArray(manifest.locations) && manifest.locations.length > 0) {
+          const targetId = requestedSede || manifest.defaultLocationId || manifest.locations[0].id;
+          const found = manifest.locations.find((l) => String(l.id).toLowerCase() === String(targetId).toLowerCase());
+          return found || (requestedSede ? null : manifest.locations[0]);
+        }
+        // Retrocompatibilità vecchio formato a singolo PDF
+        return { id: 'default', name: 'Menù', activePdf: manifest.activePdf || null };
+      }
+
+      let scanRecorded = false;
+      function recordScanNonBlocking(locId, cfg) {
+        if (scanRecorded) return;
+        scanRecorded = true;
+        const safeId = String(locId || 'milano').toLowerCase().replace(/[^a-z0-9\-]/g, '') || 'milano';
         const isGithubPages = /\.github\.io$/i.test(window.location.hostname || '');
 
         if (!isGithubPages) {
-          const directUrl = `/menu.pdf?t=${Date.now()}`;
+          fetch(`/api/scan?sede=${encodeURIComponent(safeId)}`, { method: 'POST', keepalive: true }).catch(() => {});
+          return;
+        }
+
+        const owner = ((cfg && cfg.GITHUB_OWNER) || 'menu').toLowerCase().replace(/[^a-z0-9\-]/g, '');
+        const repo = ((cfg && cfg.GITHUB_REPO) || 'menu').toLowerCase().replace(/[^a-z0-9\-]/g, '');
+        const ns = `wincity-${owner}-${repo}`;
+        const d = new Date();
+        const today = `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, '0')}-${String(d.getDate()).padStart(2, '0')}`;
+        fetch(`https://abacus.jasoncameron.dev/hit/${encodeURIComponent(ns)}/sede-${encodeURIComponent(safeId)}`, { keepalive: true }).catch(() => {});
+        fetch(`https://abacus.jasoncameron.dev/hit/${encodeURIComponent(ns)}/day-${today}-${encodeURIComponent(safeId)}`, { keepalive: true }).catch(() => {});
+      }
+
+      async function fetchActivePdf() {
+        const isGithubPages = /\.github\.io$/i.test(window.location.hostname || '');
+
+        // Percorso rapido 1-richiesta su server locale / Wi-Fi
+        if (!isGithubPages) {
+          recordScanNonBlocking(requestedSede || '', null);
+          const q = requestedSede ? `sede=${encodeURIComponent(requestedSede)}&` : '';
+          const directUrl = `/menu.pdf?${q}t=${Date.now()}`;
           directPdfUrl = directUrl;
           try {
             const res = await withTimeout(fetch(directUrl, { cache: 'no-store' }), 12000, 'Timeout PDF');
@@ -184,11 +218,16 @@
               }
               return new Uint8Array(await res.arrayBuffer());
             }
-          } catch (_) {}
+            if (res.status === 404) {
+              throw new Error('Il menù di questa sede è in fase di aggiornamento.');
+            }
+          } catch (err) {
+            if (err && err.message && err.message.includes('aggiornamento')) throw err;
+          }
         }
 
         // Modalità GitHub Pages statica (aggiornamento immediato via raw.githubusercontent.com)
-        await loadScript('config.js?v=11', 4000).catch(() => {});
+        await loadScript('config.js?v=13', 4000).catch(() => {});
         const cfg = window.APP_CONFIG || {};
         const ghOwner = (cfg.GITHUB_OWNER || '').trim();
         const ghRepo = (cfg.GITHUB_REPO || '').trim();
@@ -201,9 +240,14 @@
         const mRes = await withTimeout(fetch(manifestUrl, { cache: 'no-store' }), 10000, 'Connessione lenta');
         if (!mRes.ok) throw new Error('Menù non trovato.');
         const manifest = await mRes.json();
-        const meta = manifest && manifest.activePdf;
-        if (!meta || (!meta.url && !meta.path)) throw new Error('Nessun PDF pubblicato.');
-        pdfFilename = meta.filename || 'menu.pdf';
+        const loc = resolveLocationFromManifest(manifest);
+        if (!loc) throw new Error('Sede non trovata.');
+        recordScanNonBlocking(loc.id, cfg);
+        const meta = loc.activePdf;
+        if (!meta || (!meta.url && !meta.path)) {
+          throw new Error(`Il menù della sede "${loc.name}" è in fase di aggiornamento.`);
+        }
+        pdfFilename = meta.filename || `menu-${loc.id}.pdf`;
         const pdfUrl =
           meta.url ||
           (ghOwner && ghRepo
@@ -284,12 +328,7 @@
 
       async function boot() {
         try {
-          // Avvia in parallelo il download del PDF e il caricamento di PDF.js
-          const [pdfBytes, pdfjsLib] = await Promise.all([
-            fetchActivePdf(),
-            ensurePdfJs()
-          ]);
-
+          const [pdfBytes, pdfjsLib] = await Promise.all([fetchActivePdf(), ensurePdfJs()]);
           pdfBlob = new Blob([pdfBytes], { type: 'application/pdf' });
           dlBtn.disabled = false;
 
@@ -311,26 +350,21 @@
               viewportEl.appendChild(pagesWrapper);
               await renderPages();
               return;
-            } catch (_) {
-              // Fallback nativo immediato se PDF.js non riesce
-            }
+            } catch (_) {}
           }
 
-          const blobUrl = URL.createObjectURL(pdfBlob);
-          showNativeFallback(blobUrl);
+          showNativeFallback(URL.createObjectURL(pdfBlob));
         } catch (err) {
-          statusEl.textContent = 'Errore';
+          statusEl.textContent = 'Menù in aggiornamento';
           viewportEl.innerHTML = `
             <div class="loading-box">
-              <p style="margin:0;">Impossibile caricare il menù.</p>
-              <p style="margin:0; font-size:0.84rem; opacity:0.7;">${err.message || 'Verifica la connessione e riprova.'}</p>
-              <a class="fallback-link" href="${directPdfUrl || '/menu.pdf'}">Apri PDF direttamente</a>
+              <p style="margin:0; font-size:1.05rem; font-weight:600;">${err.message || 'Impossibile caricare il menù.'}</p>
+              <p style="margin:0; font-size:0.84rem; opacity:0.7;">Rivolgiti al personale di sala o riprova tra qualche istante.</p>
             </div>
           `;
         }
       }
 
-      // Controlli zoom & scroll pagina
       viewportEl.addEventListener('scroll', () => {
         if (!pagesWrapper) return;
         const frames = pagesWrapper.querySelectorAll('.page-frame');
@@ -354,7 +388,6 @@
       document.getElementById('btnZoomOut').addEventListener('click', () => setZoom(currentZoom - 0.25));
       document.getElementById('btnZoomReset').addEventListener('click', () => setZoom(1.0));
 
-      // Pinch-to-zoom mobile
       let pDist = 0, pZoom = 1, pTimer = null;
       viewportEl.addEventListener('touchstart', (e) => {
         if (e.touches.length === 2) {
