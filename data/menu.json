@@ -6,12 +6,12 @@
       "id": "milano",
       "name": "Milano (Diaz)",
       "activePdf": {
-        "filename": "menu-food-drink-wincity.pdf",
-        "path": "data/pdfs/menu-food-drink-wincity.pdf",
-        "url": null,
-        "size": 1376318,
+        "filename": "Menu 2026.pdf",
+        "path": "data/pdfs/menu-milano-1798649106316.pdf",
+        "url": "https://raw.githubusercontent.com/eliatiziana-work/Menu/main/data/pdfs/menu-milano-1798649106316.pdf?v=1798649106316",
+        "size": 2461249,
         "pages": 6,
-        "updatedAt": "2026-12-29T16:00:00.000Z"
+        "updatedAt": "2026-12-30T16:45:06.315Z"
       }
     },
     {
